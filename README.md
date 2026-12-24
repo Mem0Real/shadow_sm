@@ -1,0 +1,2 @@
+# Shadow Session Manager #
+
