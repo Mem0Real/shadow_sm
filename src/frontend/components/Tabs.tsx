@@ -6,9 +6,10 @@ import { useAtomValue } from 'jotai';
 import { selectedSessionAtom, selectedWindowAtom, sessionsAtom } from '@/frontend/utils/atoms';
 import { useWindowActions } from '@/frontend/utils/windowActions';
 import { useSessionActions } from '@/frontend/utils/sessionActions';
-import { getHelpers } from '@/shared/helpers';
+import { getHelpers, isValidTab } from '@/shared/helpers';
+import { getTitle } from '@/backend/utils/backgroundHelpers';
 
-import { DatabaseBackup, Download, FolderPenIcon, PanelBottomClose, Upload, X } from 'lucide-react';
+import { DatabaseBackup, Download, FolderPenIcon, Maximize2, PanelBottomClose, Upload, X } from 'lucide-react';
 import { Tooltip } from 'react-tooltip';
 import { getBackups } from '@/frontend/utils/sessionBackup';
 import { exportSessions, importSessions } from '@/frontend/utils/sessionImportExport';
@@ -25,7 +26,7 @@ const GROUP_COLOR_MAP: Record<string, string> = {
   orange: 'ring-orange-400',
 };
 
-export const Tabs = () => {
+export const Tabs = ({ isFullTab = false }: { isFullTab?: boolean }) => {
   const sessions = useAtomValue(sessionsAtom);
   const activeWindow = useAtomValue(selectedWindowAtom);
   const activeSession = useAtomValue(selectedSessionAtom);
@@ -40,18 +41,33 @@ export const Tabs = () => {
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const lastSelectionKeyRef = useRef<string | null>(null);
+  const isEditingRef = useRef(isEditing);
+  isEditingRef.current = isEditing;
 
   const { saveWindow, removeTabFromWindow } = useWindowActions();
   const { openSession, renameSession, saveSessions, removeTabFromSession } = useSessionActions();
-  const { generateTitle, prepareForEditing, getTitle, isValidTab } = getHelpers();
+  const { generateTitle } = getHelpers();
 
   useEffect(() => {
-    setIsEditing(false);
     const selectedItem = activeWindow || activeSession || null;
+    const selectionKey = activeWindow
+      ? `win-${activeWindow.id}`
+      : activeSession
+        ? `sess-${activeSession.sessionId}`
+        : null;
+
+    if (lastSelectionKeyRef.current !== selectionKey) {
+      setIsEditing(false);
+      lastSelectionKeyRef.current = selectionKey;
+    }
 
     if (!selectedItem || !selectedItem.tabs || selectedItem.tabs.length === 0) {
       setTabs([]);
-      setTitle(selectedItem?.name || '');
+      if (!isEditingRef.current) {
+        setTitle(selectedItem?.name || '');
+      }
       return;
     }
 
@@ -73,8 +89,10 @@ export const Tabs = () => {
     }
 
     setTabs(nextTabs && nextTabs.length ? nextTabs : []);
-    setTitle(selectedItem.name || '');
-  }, [activeSession, activeWindow, getTitle, isValidTab]);
+    if (!isEditingRef.current) {
+      setTitle(selectedItem.name || '');
+    }
+  }, [activeSession, activeWindow]);
 
   useEffect(() => {
     const loadBackups = async () => {
@@ -84,8 +102,12 @@ export const Tabs = () => {
     void loadBackups();
   }, []);
 
-  const renameContainer = () => {
+  const startTitleEditing = () => {
     setIsEditing(true);
+    setTimeout(() => {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.select();
+    }, 0);
   };
 
   const saveTitle = async (force?: boolean) => {
@@ -233,19 +255,19 @@ export const Tabs = () => {
   }, [tabs]);
 
   return (
-    <div className='flex flex-col w-full h-full bg-[#121212] text-neutral-200'>
+    <div className='flex flex-col w-full h-full min-w-0 bg-[#121212] text-neutral-200'>
       <div
-        className={`flex items-center w-full bg-[#1e1e1e] ${sortedTabs.length > 0 ? 'justify-between' : 'justify-end'}`}
+        className={`flex items-center w-full min-w-0 bg-[#1e1e1e] ${sortedTabs.length > 0 ? 'justify-between' : 'justify-end'}`}
       >
         {sortedTabs.length > 0 && (
-          <div className='flex items-center gap-1.5 w-full bg-transparent px-4 hover:bg-[#2a2a2a]'>
+          <div className='relative flex items-center gap-2 flex-1 min-w-0 bg-transparent px-4 hover:bg-[#2a2a2a]'>
             <FolderPenIcon
               size={20}
-              className='cursor-text absolute hover:cursor-pointer'
+              className='shrink-0 cursor-pointer'
               aria-hidden='true'
               onClick={(e) => {
                 e.preventDefault();
-                prepareForEditing();
+                startTitleEditing();
               }}
               data-tooltip-id='rename'
               data-tooltip-content={activeSession ? 'Rename Session' : 'Save Window'}
@@ -254,19 +276,22 @@ export const Tabs = () => {
             />
             <input
               id='title'
+              ref={titleInputRef}
               type='text'
-              className={`w-full text-lg font-extralight font-sansation ps-8 py-2 outline-none transition-colors ${
-                isEditing ? 'text-neutral-200' : 'text-neutral-400'
+              className={`flex-1 min-w-0 w-full text-lg font-extralight font-sansation px-2 py-2 outline-none transition-colors bg-transparent ${
+                isEditing ? 'editing text-neutral-200 rounded' : 'text-neutral-400'
               }`}
               value={title ?? ''}
               readOnly={!isEditing}
-              onClick={(e) => {
-                if (!isEditing) renameContainer();
-                e.currentTarget.select();
+              onClick={() => {
+                if (!isEditing) startTitleEditing();
               }}
               onChange={(e) => setTitle(e.target.value)}
               onBlur={() => {
-                if (isEditing) void saveTitle();
+                if (isEditing) {
+                  void saveTitle();
+                  setIsEditing(false);
+                }
               }}
               onKeyDown={onInputKeyDown}
             />
@@ -280,7 +305,7 @@ export const Tabs = () => {
           </div>
         )}
 
-        <div className='flex gap-4 px-4 py-3 items-center'>
+        <div className='flex gap-4 px-4 py-3 items-center shrink-0'>
           <button
             onClick={(e) => {
               e.preventDefault();
@@ -332,6 +357,26 @@ export const Tabs = () => {
             />
           </button>
 
+          {!isFullTab && (
+            <button
+              className='font-thin text-sm text-neutral-400 hover:text-neutral-200 hover:cursor-pointer'
+              onClick={(e) => {
+                e.preventDefault();
+                void chrome.tabs.create({ url: chrome.runtime.getURL('index.html?mode=tab') });
+              }}
+              aria-label='Open in full tab'
+            >
+              <Maximize2
+                size={17}
+                data-tooltip-id='expand'
+                data-tooltip-content='Open in Full Tab'
+                data-tooltip-offset={10}
+                aria-hidden='true'
+                className='border-none outline-0'
+              />
+            </button>
+          )}
+
           <Tooltip
             id='import'
             place='bottom-end'
@@ -344,6 +389,11 @@ export const Tabs = () => {
           />
           <Tooltip
             id='backups'
+            place='bottom-end'
+            className='!bg-[#3a3a3a] !text-neutral-200 !rounded-lg !font-sansation !text-sm !mt-4 tracking-wider z-50'
+          />
+          <Tooltip
+            id='expand'
             place='bottom-end'
             className='!bg-[#3a3a3a] !text-neutral-200 !rounded-lg !font-sansation !text-sm !mt-4 tracking-wider z-50'
           />
@@ -397,7 +447,7 @@ export const Tabs = () => {
       {importError && <div className='p-2 text-red-400 text-sm'>{importError}</div>}
       {removeError && <div className='p-2 text-red-400 text-sm'>{removeError}</div>}
 
-      <div className='flex-1 overflow-y-auto custom-scrollbar p-3'>
+      <div className='flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3'>
         {(() => {
           const elements: JSX.Element[] = [];
           let currentGroupId = -1;
@@ -422,29 +472,30 @@ export const Tabs = () => {
             elements.push(
               <div
                 key={tab.id}
-                className={`w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-neutral-800 rounded-lg group relative ${
+                className={`w-full min-w-0 flex items-center gap-3 px-3 py-2 text-sm hover:bg-neutral-800 rounded-lg group relative ${
                   tab.pinned ? 'font-bold' : ''
                 }`}
               >
-                <button onDoubleClick={(e) => void handleOpenTab(e, tab)} className='flex-1 flex items-center gap-3'>
+                <button
+                  onDoubleClick={(e) => void handleOpenTab(e, tab)}
+                  className='flex-1 min-w-0 text-left flex items-center gap-3'
+                >
                   {tab.groupId === -1 ? (
                     <>
-                      <span className='size-0.5 bg-neutral-500 rounded-full' />
-                      <span className='truncate font-sansation font-extralight text-sm max-w-[calc(100%-2rem)]'>
-                        {tab.title}
-                      </span>
+                      <span className='size-0.5 bg-neutral-500 rounded-full shrink-0' />
+                      <span className='truncate font-sansation font-extralight text-sm'>{tab.title}</span>
                     </>
                   ) : (
-                    <span className='flex gap-2 items-center ps-8'>
-                      <span className='size-0.5 bg-neutral-500 rounded-full' />
+                    <span className='flex-1 min-w-0 flex gap-2 items-center ps-8'>
+                      <span className='size-0.5 bg-neutral-500 rounded-full shrink-0' />
                       <span className='truncate font-sansation font-extralight text-sm'>{tab.title}</span>
                     </span>
                   )}
-                  {tab.pinned && <span className='text-xs text-neutral-400'>(Pinned)</span>}
+                  {tab.pinned && <span className='text-xs text-neutral-400 shrink-0'>(Pinned)</span>}
                 </button>
                 <button
                   onClick={() => void handleRemoveTab(tab)}
-                  className='opacity-0 group-hover:opacity-100 p-1 text-red-500 hover:text-red-400 cursor-pointer'
+                  className='opacity-0 group-hover:opacity-100 p-1 text-red-500 hover:text-red-400 cursor-pointer shrink-0'
                   aria-label={`Remove tab ${tab.title}`}
                   data-tooltip-id={`remove-${tab.id}`}
                   data-tooltip-content={activeSession ? 'Remove Tab' : activeWindow ? 'Close Tab' : ''}

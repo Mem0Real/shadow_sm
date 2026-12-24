@@ -23,7 +23,6 @@ export const SessionItem = ({
   currentSession,
   editingSessionId,
   setEditingSessionId,
-  hovering,
   setHovering,
   onInputKeyDown,
   saveTitle,
@@ -56,7 +55,6 @@ export const SessionItem = ({
     }
     setTimeout(() => {
       inputRef.current?.focus();
-      inputRef.current?.classList.add('editing');
       inputRef.current?.select();
     }, 0);
   };
@@ -73,7 +71,7 @@ export const SessionItem = ({
       style={style}
       role='button'
       tabIndex={0}
-      className={`relative group w-full text-sm text-neutral-300 ps-3 py-2 rounded-md flex items-center justify-between hover:bg-neutral-800/50 transition-colors ${
+      className={`relative group w-full overflow-hidden gap-1 text-sm text-neutral-300 ps-3 py-2 rounded-md flex items-center justify-between hover:bg-neutral-800/50 transition-colors outline-none ${
         isActive ? 'bg-neutral-800' : 'bg-transparent'
       } ${isDragging ? 'cursor-grabbing' : isEditing ? 'cursor-text' : 'cursor-pointer select-none'}`}
       onClick={(e) => {
@@ -89,10 +87,10 @@ export const SessionItem = ({
         }
       }}
     >
-      <span className='w-full flex items-center gap-2'>
+      <span className='flex-1 min-w-0 flex items-center gap-2'>
         <svg
           {...listeners}
-          className={`w-4 h-4 text-neutral-500 group-hover:text-neutral-300 transition-colors ${
+          className={`w-4 h-4 shrink-0 text-neutral-500 group-hover:text-neutral-300 transition-colors ${
             !isDragging && 'hover:cursor-grab'
           }`}
           fill='none'
@@ -112,11 +110,18 @@ export const SessionItem = ({
         )}
         <input
           ref={inputRef}
-          className={`truncate font-sansation text-sm tracking-wider outline-none bg-transparent ${
-            isEditing ? 'text-neutral-100' : 'text-neutral-300'
+          tabIndex={isEditing ? 0 : -1}
+          className={`flex-1 min-w-0 w-full truncate font-sansation text-sm tracking-wider outline-none bg-transparent ${
+            isEditing ? 'editing text-neutral-100 px-1 rounded' : 'text-neutral-300 pointer-events-none'
           } ${isDragging ? 'cursor-grabbing' : isEditing ? 'cursor-text' : 'cursor-pointer select-none'}`}
           value={titleValue}
           readOnly={!isEditing}
+          onFocus={(e) => {
+            if (!isEditing) e.currentTarget.blur();
+          }}
+          onClick={(e) => {
+            if (isEditing) e.stopPropagation();
+          }}
           onChange={(e) => setTitleValue(e.target.value)}
           onBlur={(e) => {
             if (isEditing) {
@@ -125,6 +130,7 @@ export const SessionItem = ({
             }
           }}
           onKeyDown={(e) => {
+            if (isEditing) e.stopPropagation();
             if (e.key === 'Escape') {
               setTitleValue(currentSession.name || '');
             }
@@ -133,34 +139,32 @@ export const SessionItem = ({
         />
       </span>
 
-      {hovering === currentSession.sessionId && (
-        <div className='flex items-center gap-0 pe-2'>
-          <button
-            type='button'
-            className={`text-blue-600 hover:text-blue-400 px-1 transition-colors duration-300 ${
-              isDragging ? 'cursor-grabbing' : 'cursor-pointer'
-            }`}
-            onClick={(e) => {
-              handleEdit();
-              e.stopPropagation();
-            }}
-          >
-            <PenLineIcon size={18} strokeWidth={1} />
-          </button>
-          <button
-            type='button'
-            className={`text-rose-700 hover:text-rose-500 px-1 transition-colors duration-300 ${
-              isDragging ? 'cursor-grabbing' : 'cursor-pointer'
-            }`}
-            onClick={(e) => {
-              onDelete(currentSession);
-              e.stopPropagation();
-            }}
-          >
-            <Trash size={18} strokeWidth={1} />
-          </button>
-        </div>
-      )}
+      <div className={`${isEditing ? 'flex' : 'hidden group-hover:flex'} items-center gap-0 pe-2 shrink-0`}>
+        <button
+          type='button'
+          className={`text-blue-600 hover:text-blue-400 px-1 transition-colors duration-300 ${
+            isDragging ? 'cursor-grabbing' : 'cursor-pointer'
+          }`}
+          onClick={(e) => {
+            handleEdit();
+            e.stopPropagation();
+          }}
+        >
+          <PenLineIcon size={18} strokeWidth={1} />
+        </button>
+        <button
+          type='button'
+          className={`text-rose-700 hover:text-rose-500 px-1 transition-colors duration-300 ${
+            isDragging ? 'cursor-grabbing' : 'cursor-pointer'
+          }`}
+          onClick={(e) => {
+            onDelete(currentSession);
+            e.stopPropagation();
+          }}
+        >
+          <Trash size={18} strokeWidth={1} />
+        </button>
+      </div>
     </div>
   );
 };

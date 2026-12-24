@@ -1,7 +1,7 @@
 import { getTabActions } from '@/frontend/utils/tabActions';
 import { selectedWindowAtom } from '@/frontend/utils/atoms';
 import type { WindowDef } from '@/shared/definitions';
-import { getHelpers } from '@/shared/helpers';
+import { isValidTab } from '@/shared/helpers';
 import { useAtomValue } from 'jotai';
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +23,6 @@ export const WindowItem = ({
   currentWindow,
   setEditingWindowId,
   editingWindowId,
-  hovering,
   setHovering,
   handleOpen,
   handleUpdate,
@@ -34,7 +33,6 @@ export const WindowItem = ({
   const isEditing = editingWindowId === currentWindow.id;
 
   const { checkTabsValidity } = getTabActions();
-  const { isValidTab } = getHelpers();
 
   const getDefaultTitle = () => {
     const tabs = currentWindow.tabs?.filter(isValidTab);
@@ -51,7 +49,7 @@ export const WindowItem = ({
       const tabs = currentWindow.tabs?.filter(isValidTab);
       setTitleValue(tabs?.[0]?.title || '');
     }
-  }, [currentWindow.tabs, isEditing, isValidTab]);
+  }, [currentWindow.tabs, isEditing]);
 
   const validWindow = checkTabsValidity(currentWindow);
   if (!validWindow) return null;
@@ -62,7 +60,6 @@ export const WindowItem = ({
     }
     setTimeout(() => {
       inputRef.current?.focus();
-      inputRef.current?.classList.add('editing');
       inputRef.current?.select();
     }, 0);
   };
@@ -71,7 +68,7 @@ export const WindowItem = ({
     <div
       role='button'
       tabIndex={0}
-      className={`relative w-full text-sm font-base text-neutral-300 ps-3 py-2 rounded-md flex items-center justify-between hover:bg-neutral-800/50 transition-colors cursor-pointer ${
+      className={`relative group w-full overflow-hidden gap-1 text-sm font-base text-neutral-300 ps-3 py-2 rounded-md flex items-center justify-between hover:bg-neutral-800/50 transition-colors cursor-pointer outline-none ${
         isActive ? 'bg-neutral-800' : 'bg-transparent'
       }`}
       onClick={() => handleUpdate(currentWindow)}
@@ -79,18 +76,25 @@ export const WindowItem = ({
         handleOpen(currentWindow.id);
         e.stopPropagation();
       }}
-      onMouseOver={() => setHovering(currentWindow.id)}
-      onMouseOut={() => setHovering(-1)}
+      onMouseEnter={() => setHovering(currentWindow.id)}
+      onMouseLeave={() => setHovering(-1)}
     >
-      <span className='flex items-center gap-2'>
+      <span className='flex-1 min-w-0 flex items-center gap-2'>
         {isActive && <span className='absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-r' />}
         <input
           ref={inputRef}
-          className={`truncate max-w-96 font-sansation text-sm tracking-wider outline-none bg-transparent ${
-            isEditing ? 'text-neutral-200' : 'text-neutral-400'
-          } ${isEditing ? 'cursor-text' : 'cursor-pointer'}`}
+          tabIndex={isEditing ? 0 : -1}
+          className={`flex-1 min-w-0 w-full truncate font-sansation text-sm tracking-wider outline-none bg-transparent ${
+            isEditing ? 'editing text-neutral-200 px-1 rounded' : 'text-neutral-400 pointer-events-none'
+          } ${isEditing ? 'cursor-text' : 'cursor-pointer select-none'}`}
           value={titleValue}
           readOnly={!isEditing}
+          onFocus={(e) => {
+            if (!isEditing) e.currentTarget.blur();
+          }}
+          onClick={(e) => {
+            if (isEditing) e.stopPropagation();
+          }}
           onChange={(e) => setTitleValue(e.target.value)}
           onBlur={(e) => {
             if (isEditing) {
@@ -99,6 +103,7 @@ export const WindowItem = ({
             }
           }}
           onKeyDown={(e) => {
+            if (isEditing) e.stopPropagation();
             if (e.key === 'Escape') {
               setTitleValue(getDefaultTitle());
             }
@@ -107,28 +112,28 @@ export const WindowItem = ({
         />
       </span>
 
-      {hovering === currentWindow.id && (
-        <button
-          type='button'
-          className='absolute right-4 z-5 hover:cursor-pointer text-[#5d942e] hover:text-[#77b93d]'
-          onClick={(e) => {
-            handleCreate();
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          data-tooltip-id='add'
-          data-tooltip-content='Save Window'
-          data-tooltip-delay-show={500}
-        >
-          <Plus size={22} aria-hidden='true' />
+      <button
+        type='button'
+        className={`${
+          isEditing ? 'flex' : 'hidden group-hover:flex'
+        } shrink-0 pe-3 z-5 hover:cursor-pointer text-[#5d942e] hover:text-[#77b93d]`}
+        onClick={(e) => {
+          handleCreate();
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        data-tooltip-id='add'
+        data-tooltip-content='Save Window'
+        data-tooltip-delay-show={500}
+      >
+        <Plus size={22} aria-hidden='true' />
 
-          <Tooltip
-            id='add'
-            place='bottom-start'
-            className='!bg-[#3a3a3a] !text-white !rounded-lg !font-sansation !text-[13px] !mt-2 tracking-wider z-50'
-          />
-        </button>
-      )}
+        <Tooltip
+          id='add'
+          place='bottom-start'
+          className='!bg-[#3a3a3a] !text-white !rounded-lg !font-sansation !text-[13px] !mt-2 tracking-wider z-50'
+        />
+      </button>
     </div>
   );
 };

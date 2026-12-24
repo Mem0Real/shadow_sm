@@ -1,10 +1,11 @@
 import { extractLazyTab, extractLazyTabs, extractTab, getTitle } from '@/backend/utils/backgroundHelpers';
 import type { Session, Tab, WindowDef } from './definitions';
 
+export const isValidTab = (tab: Tab | chrome.tabs.Tab) => {
+  return Boolean(tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('about:'));
+};
+
 export const getHelpers = () => {
-  const isValidTab = (tab: Tab | chrome.tabs.Tab) => {
-    return Boolean(tab.url && !tab.url.startsWith('chrome://') && !tab.url.startsWith('about:'));
-  };
 
   const generateTitle = (entity: WindowDef | Session, type?: string, name?: string, force?: boolean) => {
     if (name) {
